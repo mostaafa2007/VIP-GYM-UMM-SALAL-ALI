@@ -1,0 +1,404 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Core Primitives ----
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && (
+        request.auth.uid == 'oJRqAllalrPnKmQEj4doFMLr6Bp2' ||
+        (
+          request.auth.token.email == 'mostafahany7002@gmail.com' &&
+          (
+            request.auth.token.email_verified == true ||
+            request.auth.token.firebase.sign_in_provider == 'password'
+          )
+        )
+      );
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidUrlOrPath(val) {
+      return val is string && val.size() <= 500 && (
+        val.size() == 0 ||
+        val.matches('^https://.*') ||
+        val.matches('^/assets/.*') ||
+        val.matches('^/images/.*') ||
+        val.matches('^/vip-.*')
+      );
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 200));
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidAdminRole(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.role in ['super_admin', 'admin', 'editor'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll([
+          'phone', 'whatsappNumber', 'whatsappEnabled', 'instagramUrl', 'googleMapsUrl',
+          'addressAr', 'addressEn', 'openingHoursAr', 'openingHoursEn',
+          'hoursNoteAr', 'hoursNoteEn', 'hoursConfirmed',
+          'heroHeadlineAr', 'heroHeadlineEn', 'heroSubtitleAr', 'heroSubtitleEn',
+          'seoTitleAr', 'seoTitleEn', 'seoDescAr', 'seoDescEn', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'phone', 'whatsappNumber', 'whatsappEnabled', 'instagramUrl', 'googleMapsUrl',
+          'addressAr', 'addressEn', 'openingHoursAr', 'openingHoursEn',
+          'hoursNoteAr', 'hoursNoteEn', 'hoursConfirmed',
+          'heroHeadlineAr', 'heroHeadlineEn', 'heroSubtitleAr', 'heroSubtitleEn',
+          'seoTitleAr', 'seoTitleEn', 'seoDescAr', 'seoDescEn', 'updatedAt'
+        ]) &&
+        data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 32 &&
+        data.whatsappNumber is string && data.whatsappNumber.size() <= 32 &&
+        data.whatsappEnabled is bool &&
+        isValidUrlOrPath(data.instagramUrl) &&
+        isValidUrlOrPath(data.googleMapsUrl) &&
+        data.addressAr is string && data.addressAr.size() >= 1 && data.addressAr.size() <= 300 &&
+        data.addressEn is string && data.addressEn.size() >= 1 && data.addressEn.size() <= 300 &&
+        data.openingHoursAr is string && data.openingHoursAr.size() >= 1 && data.openingHoursAr.size() <= 120 &&
+        data.openingHoursEn is string && data.openingHoursEn.size() >= 1 && data.openingHoursEn.size() <= 120 &&
+        data.hoursNoteAr is string && data.hoursNoteAr.size() <= 300 &&
+        data.hoursNoteEn is string && data.hoursNoteEn.size() <= 300 &&
+        data.hoursConfirmed is bool &&
+        data.heroHeadlineAr is string && data.heroHeadlineAr.size() >= 1 && data.heroHeadlineAr.size() <= 160 &&
+        data.heroHeadlineEn is string && data.heroHeadlineEn.size() >= 1 && data.heroHeadlineEn.size() <= 160 &&
+        data.heroSubtitleAr is string && data.heroSubtitleAr.size() >= 1 && data.heroSubtitleAr.size() <= 300 &&
+        data.heroSubtitleEn is string && data.heroSubtitleEn.size() >= 1 && data.heroSubtitleEn.size() <= 300 &&
+        data.seoTitleAr is string && data.seoTitleAr.size() <= 160 &&
+        data.seoTitleEn is string && data.seoTitleEn.size() <= 160 &&
+        data.seoDescAr is string && data.seoDescAr.size() <= 320 &&
+        data.seoDescEn is string && data.seoDescEn.size() <= 320 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPlan(data) {
+      return data.keys().hasAll([
+          'nameAr', 'nameEn', 'durationAr', 'durationEn', 'price', 'promoPrice', 'currency',
+          'descriptionAr', 'descriptionEn', 'benefitsAr', 'benefitsEn',
+          'isFeatured', 'isActive', 'sortOrder', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'nameAr', 'nameEn', 'durationAr', 'durationEn', 'price', 'promoPrice', 'currency',
+          'descriptionAr', 'descriptionEn', 'benefitsAr', 'benefitsEn',
+          'isFeatured', 'isActive', 'sortOrder', 'updatedAt'
+        ]) &&
+        data.nameAr is string && data.nameAr.size() >= 1 && data.nameAr.size() <= 120 &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 120 &&
+        data.durationAr is string && data.durationAr.size() >= 1 && data.durationAr.size() <= 80 &&
+        data.durationEn is string && data.durationEn.size() >= 1 && data.durationEn.size() <= 80 &&
+        data.price is string && data.price.size() <= 24 &&
+        data.promoPrice is string && data.promoPrice.size() <= 24 &&
+        data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 10 &&
+        data.descriptionAr is string && data.descriptionAr.size() <= 400 &&
+        data.descriptionEn is string && data.descriptionEn.size() <= 400 &&
+        isValidStringList(data.benefitsAr, 12) &&
+        isValidStringList(data.benefitsEn, 12) &&
+        data.isFeatured is bool &&
+        data.isActive is bool &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 999 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidInquiry(data) {
+      return data.keys().hasAll([
+          'refCode', 'fullName', 'phone', 'email', 'preferredLang',
+          'planId', 'planName', 'message', 'status', 'internalNotes',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'refCode', 'fullName', 'phone', 'email', 'preferredLang',
+          'planId', 'planName', 'message', 'status', 'internalNotes',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.refCode is string && data.refCode.size() >= 9 && data.refCode.size() <= 16 && data.refCode.matches('^FO-[A-Z0-9]{6,10}$') &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 32 &&
+        data.email is string && data.email.size() <= 160 &&
+        data.preferredLang in ['ar', 'en'] &&
+        data.planId is string && data.planId.size() <= 128 &&
+        data.planName is string && data.planName.size() <= 160 &&
+        data.message is string && data.message.size() <= 1500 &&
+        data.status in ['new', 'pending', 'contacted', 'confirmed', 'archived'] &&
+        data.internalNotes is string && data.internalNotes.size() <= 1500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll([
+          'refCode', 'fullName', 'phone', 'email', 'topic', 'preferredLang',
+          'message', 'status', 'internalNotes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'refCode', 'fullName', 'phone', 'email', 'topic', 'preferredLang',
+          'message', 'status', 'internalNotes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.refCode is string && data.refCode.size() >= 9 && data.refCode.size() <= 16 && data.refCode.matches('^FC-[A-Z0-9]{6,10}$') &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 32 &&
+        data.email is string && data.email.size() <= 160 &&
+        data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 120 &&
+        data.preferredLang in ['ar', 'en'] &&
+        data.message is string && data.message.size() >= 5 && data.message.size() <= 2000 &&
+        data.status in ['new', 'pending', 'resolved', 'archived'] &&
+        data.internalNotes is string && data.internalNotes.size() <= 1500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidService(data) {
+      return data.keys().hasAll([
+          'index', 'nameAr', 'nameEn', 'shortAr', 'shortEn',
+          'descriptionAr', 'descriptionEn', 'imageUrl', 'isActive', 'sortOrder', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'index', 'nameAr', 'nameEn', 'shortAr', 'shortEn',
+          'descriptionAr', 'descriptionEn', 'imageUrl', 'isActive', 'sortOrder', 'updatedAt'
+        ]) &&
+        data.index is string && data.index.size() >= 1 && data.index.size() <= 8 &&
+        data.nameAr is string && data.nameAr.size() >= 1 && data.nameAr.size() <= 120 &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 120 &&
+        data.shortAr is string && data.shortAr.size() >= 1 && data.shortAr.size() <= 240 &&
+        data.shortEn is string && data.shortEn.size() >= 1 && data.shortEn.size() <= 240 &&
+        data.descriptionAr is string && data.descriptionAr.size() >= 1 && data.descriptionAr.size() <= 1000 &&
+        data.descriptionEn is string && data.descriptionEn.size() >= 1 && data.descriptionEn.size() <= 1000 &&
+        isValidUrlOrPath(data.imageUrl) &&
+        data.isActive is bool &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 999 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTrainer(data) {
+      return data.keys().hasAll([
+          'nameAr', 'nameEn', 'roleAr', 'roleEn', 'bioAr', 'bioEn',
+          'imageUrl', 'isVisible', 'sortOrder', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'nameAr', 'nameEn', 'roleAr', 'roleEn', 'bioAr', 'bioEn',
+          'imageUrl', 'isVisible', 'sortOrder', 'updatedAt'
+        ]) &&
+        data.nameAr is string && data.nameAr.size() >= 1 && data.nameAr.size() <= 120 &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 120 &&
+        data.roleAr is string && data.roleAr.size() >= 1 && data.roleAr.size() <= 120 &&
+        data.roleEn is string && data.roleEn.size() >= 1 && data.roleEn.size() <= 120 &&
+        data.bioAr is string && data.bioAr.size() <= 800 &&
+        data.bioEn is string && data.bioEn.size() <= 800 &&
+        isValidUrlOrPath(data.imageUrl) &&
+        data.isVisible is bool &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 999 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGalleryImage(data) {
+      return data.keys().hasAll([
+          'titleAr', 'titleEn', 'captionAr', 'captionEn', 'category',
+          'imageUrl', 'isBranchPhoto', 'isHomeFeatured', 'sortOrder', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'titleAr', 'titleEn', 'captionAr', 'captionEn', 'category',
+          'imageUrl', 'isBranchPhoto', 'isHomeFeatured', 'sortOrder', 'updatedAt'
+        ]) &&
+        data.titleAr is string && data.titleAr.size() >= 1 && data.titleAr.size() <= 140 &&
+        data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 140 &&
+        data.captionAr is string && data.captionAr.size() <= 400 &&
+        data.captionEn is string && data.captionEn.size() <= 400 &&
+        data.category in ['Gym Interior', 'Cardio', 'Strength', 'Equipment', 'Training', 'Community'] &&
+        isValidUrlOrPath(data.imageUrl) &&
+        data.isBranchPhoto is bool &&
+        data.isHomeFeatured is bool &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 999 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPromotion(data) {
+      return data.keys().hasAll([
+          'titleAr', 'titleEn', 'descriptionAr', 'descriptionEn',
+          'badgeAr', 'badgeEn', 'isActive', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'titleAr', 'titleEn', 'descriptionAr', 'descriptionEn',
+          'badgeAr', 'badgeEn', 'isActive', 'updatedAt'
+        ]) &&
+        data.titleAr is string && data.titleAr.size() >= 1 && data.titleAr.size() <= 140 &&
+        data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 140 &&
+        data.descriptionAr is string && data.descriptionAr.size() <= 400 &&
+        data.descriptionEn is string && data.descriptionEn.size() <= 400 &&
+        data.badgeAr is string && data.badgeAr.size() <= 40 &&
+        data.badgeEn is string && data.badgeEn.size() <= 40 &&
+        data.isActive is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll([
+          'actorUid', 'actorEmail', 'action', 'targetType', 'targetId', 'summary', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'actorUid', 'actorEmail', 'action', 'targetType', 'targetId', 'summary', 'createdAt'
+        ]) &&
+        data.actorUid == request.auth.uid &&
+        data.actorEmail is string && data.actorEmail.size() >= 1 && data.actorEmail.size() <= 200 &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 80 &&
+        data.targetType is string && data.targetType.size() >= 1 && data.targetType.size() <= 80 &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300 &&
+        data.createdAt == request.time;
+    }
+
+    // ---- Collection Match Blocks ----
+
+    // Connection test probe
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Trusted Admin Roles (super admin manages; verified owner can read own doc)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isAdmin() || (isVerified() && request.auth.uid == adminId));
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId) && isSuperAdmin() && isValidAdminRole(incoming()) && incoming().uid == adminId && incoming().createdAt == request.time;
+      allow update: if isValidId(adminId) && isSuperAdmin() && isValidAdminRole(incoming()) && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role']);
+      allow delete: if isValidId(adminId) && isSuperAdmin();
+    }
+
+    // Website Settings (public read, admin write)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if false;
+      allow create: if isValidId(settingId) && isAdmin() && isValidSettings(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && isAdmin() && isValidSettings(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Membership Plans (public read active only, admin full access)
+    match /membership_plans/{planId} {
+      allow get: if isValidId(planId) && (resource == null || resource.data.isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isValidId(planId) && isAdmin() && isValidPlan(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(planId) && isAdmin() && isValidPlan(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(planId) && isAdmin();
+    }
+
+    // Membership Inquiries (PII: public create only with forced new status; admin read/manage)
+    match /membership_inquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(inquiryId) &&
+        isValidInquiry(incoming()) &&
+        incoming().status == 'new' &&
+        incoming().internalNotes == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(inquiryId) &&
+        isAdmin() &&
+        isValidInquiry(incoming()) &&
+        incoming().refCode == existing().refCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'internalNotes', 'updatedAt']);
+      allow delete: if isValidId(inquiryId) && isAdmin();
+    }
+
+    // Contact Messages (PII: public create only; admin read/manage)
+    match /contact_messages/{messageId} {
+      allow get: if isValidId(messageId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(messageId) &&
+        isValidContactMessage(incoming()) &&
+        incoming().status == 'new' &&
+        incoming().internalNotes == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(messageId) &&
+        isAdmin() &&
+        isValidContactMessage(incoming()) &&
+        incoming().refCode == existing().refCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'internalNotes', 'updatedAt']);
+      allow delete: if isValidId(messageId) && isAdmin();
+    }
+
+    // Training Services (public read active only, admin full access)
+    match /services/{serviceId} {
+      allow get: if isValidId(serviceId) && (resource == null || resource.data.isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isValidId(serviceId) && isAdmin() && isValidService(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(serviceId) && isAdmin() && isValidService(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(serviceId) && isAdmin();
+    }
+
+    // Trainers (public read visible only, admin full access)
+    match /trainers/{trainerId} {
+      allow get: if isValidId(trainerId) && (resource == null || resource.data.isVisible == true || isAdmin());
+      allow list: if resource.data.isVisible == true || isAdmin();
+      allow create: if isValidId(trainerId) && isAdmin() && isValidTrainer(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(trainerId) && isAdmin() && isValidTrainer(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(trainerId) && isAdmin();
+    }
+
+    // Gallery Images (public read, admin write)
+    match /gallery_images/{imageId} {
+      allow get: if isValidId(imageId);
+      allow list: if resource.data.category in ['Gym Interior', 'Cardio', 'Strength', 'Equipment', 'Training', 'Community'] || isAdmin();
+      allow create: if isValidId(imageId) && isAdmin() && isValidGalleryImage(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(imageId) && isAdmin() && isValidGalleryImage(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(imageId) && isAdmin();
+    }
+
+    // Promotions (public read active only, admin full access)
+    match /promotions/{promoId} {
+      allow get: if isValidId(promoId) && (resource == null || resource.data.isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isValidId(promoId) && isAdmin() && isValidPromotion(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(promoId) && isAdmin() && isValidPromotion(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(promoId) && isAdmin();
+    }
+
+    // Admin Activity Logs (append-only, admin read & create, no update/delete)
+    match /activity_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isAdmin() && isValidActivityLog(incoming());
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

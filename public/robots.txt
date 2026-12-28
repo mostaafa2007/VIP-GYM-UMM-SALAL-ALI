@@ -1,0 +1,9 @@
+# FITNESS ONE GYM — robots.txt
+# Replace https://example.com with your live production domain before launch.
+
+User-agent: *
+Allow: /
+Disallow: /#/admin
+Disallow: /admin
+
+Sitemap: https://example.com/sitemap.xml

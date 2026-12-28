@@ -1,0 +1,6 @@
+{
+  "name": "FITNESS ONE GYM",
+  "description": "FITNESS ONE GYM in Al Mansoura, Doha, Qatar — near Majlis Hypermarket, C Ring Road. Strength training, cardio zone, personal training, and 24/7 gym access.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
